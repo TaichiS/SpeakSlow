@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Keyboard, Mic, X } from "lucide-react";
 import { useTranslation } from "../i18n";
+import { useRecordingTrigger } from "../hooks/useHotkey";
 
 /**
  * 快捷鍵速查表：忘記的時候隨時叫出來看。
@@ -45,7 +46,7 @@ const Row = ({ label, keys, desc }) => (
 const CheatSheet = () => {
   const { t } = useTranslation();
   const [hotkeys, setHotkeys] = useState({});
-  const [trigger, setTrigger] = useState("右 Ctrl");
+  const trigger = useRecordingTrigger(t);
 
   useEffect(() => {
     (async () => {
@@ -53,10 +54,6 @@ const CheatSheet = () => {
         const saved = await window.electronAPI?.getSetting?.("custom_hotkeys", null);
         setHotkeys(saved && typeof saved === "object" ? saved : {});
       } catch (e) { /* 用預設顯示 */ }
-      try {
-        const trg = await window.electronAPI?.getSetting?.("typeless_trigger", "default");
-        if (trg && trg !== "default") setTrigger(String(trg).toUpperCase());
-      } catch (e) { /* ignore */ }
     })();
   }, []);
 
