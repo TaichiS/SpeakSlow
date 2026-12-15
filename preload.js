@@ -101,6 +101,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // AI文本处理
   processText: (text, mode) => ipcRenderer.invoke("process-text", text, mode),
   checkAIStatus: (testConfig) => ipcRenderer.invoke("check-ai-status", testConfig),
+  saveAIConfig: (config) => ipcRenderer.invoke("save-ai-config", config),
 
   // 剪贴板操作
   pasteText: (text) => ipcRenderer.invoke("paste-text", text),

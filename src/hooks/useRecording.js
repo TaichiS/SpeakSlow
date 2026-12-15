@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { checkRecordingSanity } from "../utils/recordingSanity.mjs";
 import { classifyEmptyTranscription } from "../utils/micSignal.mjs";
+import { dictationMode } from "../utils/aiModels.mjs";
 import { convertText, useTranslation } from '../i18n';
 
 /**
@@ -573,10 +574,10 @@ export const useRecording = (modelStatus) => {
               if (useAI) {
                 try {
                   if (window.electronAPI && window.electronAPI.log) {
-                    window.electronAPI.log('info', '开始AI文本优化:', raw_text.substring(0, 50) + '...');
+                    window.electronAPI.log('info', '开始AI文本优化:', { inputChars: raw_text.length });
                   }
                   
-                  const result = await window.electronAPI.processText(raw_text, 'optimize');
+                  const result = await window.electronAPI.processText(raw_text, dictationMode(raw_text));
 
                   if (result && result.success) {
                     let processed_text = result.text;
@@ -592,7 +593,7 @@ export const useRecording = (modelStatus) => {
                       finalData.text = processed_text;
                     }
                     if (window.electronAPI && window.electronAPI.log) {
-                      window.electronAPI.log('info', 'AI文本优化成功', processed_text.substring(0, 50) + '...');
+                      window.electronAPI.log('info', 'AI文本优化成功', { outputChars: processed_text.length });
                     }
                   } else {
                     if (window.electronAPI && window.electronAPI.log) {
@@ -609,7 +610,7 @@ export const useRecording = (modelStatus) => {
               // 保存转录数据（只保存一次）
               if (window.electronAPI) {
                 if (window.electronAPI && window.electronAPI.log) {
-                  window.electronAPI.log('info', '准备保存转录数据:', finalData);
+                  window.electronAPI.log('info', '准备保存转录数据:', { chars: finalData.text.length });
                 }
                 const savedResult = await window.electronAPI.saveTranscription(finalData);
                 if (window.electronAPI && window.electronAPI.log) {

@@ -2,9 +2,11 @@ import React, { useState, useEffect, useRef } from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 import { toast, Toaster } from "sonner";
-import { Settings, Save, Eye, EyeOff, X, Loader2, TestTube, CheckCircle, XCircle, Mic, Shield, Globe, Keyboard, Sparkles, BookText, Tag, History, Info, Heart, Smile } from "lucide-react";
+import { Settings, X, Loader2, Mic, Shield, Globe, Keyboard, Sparkles, BookText, Tag, History, Info, Heart, Smile } from "lucide-react";
 import { usePermissions } from "./hooks/usePermissions";
 import PermissionCard from "./components/ui/permission-card";
+import AISettings from "./components/AISettings";
+import { loadAISettings } from "./utils/aiModels.mjs";
 import HotkeySettings from "./components/HotkeySettings";
 import { isMac, recordingTriggerLabel } from "./hooks/useHotkey";
 import HotwordsManager from "./components/HotwordsManager";
@@ -34,9 +36,7 @@ const SettingsPage = () => {
   const [activeTab, setActiveTab] = useState('general');
 
   const [settings, setSettings] = useState({
-    ai_api_key: "",
-    ai_base_url: "https://api.openai.com/v1",
-    ai_model: "gpt-4o-mini",
+    ...loadAISettings(),
     enable_ai_optimization: false,
     enable_notifications: true,
     enable_streaming_mode: false,
@@ -64,10 +64,8 @@ const SettingsPage = () => {
     close_to_tray: true               // 關閉到系統托盤
   });
   
-  const [customModel, setCustomModel] = useState(false);
   
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
 
   // 使用統計：登入狀態與操作中旗標（登入要開瀏覽器，會等一段時間）
   const [statsStatus, setStatsStatus] = useState({ loggedIn: false, name: '', enabled: false });
@@ -114,13 +112,10 @@ const SettingsPage = () => {
       setStatsBusy(false);
     }
   };
-  const [showApiKey, setShowApiKey] = useState(false);
-  const [testing, setTesting] = useState(false);
   const [streamingModelStatus, setStreamingModelStatus] = useState(null);
   const [streamingModelDownloading, setStreamingModelDownloading] = useState(false);
   const [streamingModelProgress, setStreamingModelProgress] = useState(0);
   const [streamingModelPhase, setStreamingModelPhase] = useState(null);
-  const [testResult, setTestResult] = useState(null);
   const [micDevices, setMicDevices] = useState([]); // 可選的麥克風清單
   const usingFn = isMac && settings.typeless_trigger === 'default';
   const [appVersion, setAppVersion] = useState(''); // 真實版本號（issue #15：別再寫死 v1.0.1）
@@ -290,9 +285,7 @@ const SettingsPage = () => {
       if (window.electronAPI) {
         const allSettings = await window.electronAPI.getAllSettings();
         const loadedSettings = {
-          ai_api_key: allSettings.ai_api_key || "",
-          ai_base_url: allSettings.ai_base_url || "https://api.openai.com/v1",
-          ai_model: allSettings.ai_model || "gpt-4o-mini",
+          ...loadAISettings(allSettings),
           enable_ai_optimization: allSettings.enable_ai_optimization === true, // 默认为false
           enable_notifications: allSettings.enable_notifications !== false, // 默认为true
           enable_streaming_mode: allSettings.enable_streaming_mode === true, // 默認關閉
@@ -325,37 +318,12 @@ const SettingsPage = () => {
           })()
         };
         setSettings(prev => ({ ...prev, ...loadedSettings }));
-        
-        // 检查是否使用自定义模型
-        const predefinedModels = ["deepseek-v4-flash", "deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner", "gpt-4o", "gpt-4o-mini", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-3.5-flash", "qwen2.5", "qwen2.5:3b", "llama3.2"];
-        setCustomModel(!predefinedModels.includes(loadedSettings.ai_model));
       }
     } catch (error) {
       console.error("加载设置失败:", error);
       toast.error(t('settings.loadFailed'));
     } finally {
       setLoading(false);
-    }
-  };
-
-  // 保存设置
-  const saveSettings = async () => {
-    try {
-      setSaving(true);
-      if (window.electronAPI) {
-        // 保存每个设置项
-        await window.electronAPI.setSetting('ai_api_key', settings.ai_api_key);
-        await window.electronAPI.setSetting('ai_base_url', settings.ai_base_url);
-        await window.electronAPI.setSetting('ai_model', settings.ai_model);
-        await window.electronAPI.setSetting('enable_ai_optimization', settings.enable_ai_optimization);
-        
-        toast.success(t('settings.saveSuccess'));
-      }
-    } catch (error) {
-      console.error("保存设置失败:", error);
-      toast.error(t('settings.saveFailed'));
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -481,109 +449,6 @@ const SettingsPage = () => {
     } catch (error) {
       console.error("保存设置失败:", error);
       toast.error(t('settings.saveFailed'));
-    }
-  };
-
-  // Gemini（OpenAI 相容端點）
-  const applyGeminiConfig = () => {
-    setSettings(prev => ({
-      ...prev,
-      ai_base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
-      ai_model: "gemini-2.5-flash",
-      // 換到不同供應商就清空 key（別帶著別家的 key 打 Gemini → 一定失敗）
-      ai_api_key: prev.ai_base_url === "https://generativelanguage.googleapis.com/v1beta/openai" ? prev.ai_api_key : ""
-    }));
-    setCustomModel(true);
-    toast.info(t('settings.configApplied', { provider: 'Gemini' }));
-  };
-
-  // Ollama（本地 LLM，免 API key、全離線）
-  const applyOllamaConfig = () => {
-    setSettings(prev => ({
-      ...prev,
-      ai_base_url: "http://localhost:11434/v1",
-      ai_api_key: prev.ai_api_key || "ollama",
-      ai_model: "qwen2.5"
-    }));
-    setCustomModel(true);
-    toast.info(t('settings.configApplied', { provider: t('settings.ollamaLocal') }));
-  };
-
-  // 重置为OpenAI配置
-  const resetToOpenAI = () => {
-    setSettings(prev => ({
-      ...prev,
-      ai_base_url: "https://api.openai.com/v1",
-      ai_model: "gpt-4o-mini",
-      ai_api_key: prev.ai_base_url === "https://api.openai.com/v1" ? prev.ai_api_key : ""
-    }));
-    setCustomModel(false);
-    toast.info(t('settings.configApplied', { provider: t('settings.openaiConfig') }));
-  };
-
-  // 应用DeepSeek配置
-  const applyDeepSeekConfig = () => {
-    setSettings(prev => ({
-      ...prev,
-      ai_base_url: "https://api.deepseek.com",
-      ai_model: "deepseek-v4-flash",
-      ai_api_key: prev.ai_base_url === "https://api.deepseek.com" ? prev.ai_api_key : ""
-    }));
-    setCustomModel(false);
-    toast.info(t('settings.configApplied', { provider: 'DeepSeek' }));
-  };
-
-  // 测试AI配置
-  const testAIConfiguration = async () => {
-    try {
-      setTesting(true);
-      setTestResult(null);
-      
-      // 验证当前输入的配置
-      if (!settings.ai_api_key.trim()) {
-        setTestResult({
-          available: false,
-          error: t('settings.configIncompleteDesc'),
-          details: t('settings.configIncompleteDesc')
-        });
-        toast.error(t('settings.configIncomplete'), {
-          description: t('settings.configIncompleteDesc')
-        });
-        return;
-      }
-      
-      if (window.electronAPI) {
-        // 使用当前页面的配置进行测试，而不是已保存的配置
-        const testConfig = {
-          ai_api_key: settings.ai_api_key.trim(),
-          ai_base_url: settings.ai_base_url.trim() || 'https://api.openai.com/v1',
-          ai_model: settings.ai_model.trim() || 'gpt-4o-mini'
-        };
-        
-        const result = await window.electronAPI.checkAIStatus(testConfig);
-        setTestResult(result);
-        
-        if (result.available) {
-          toast.success(t('settings.testSuccess'), {
-            description: t('settings.testSuccessDesc', { model: result.model || '?' })
-          });
-        } else {
-          toast.error(t('settings.testFailed'), {
-            description: result.error || t('settings.testFailedDesc')
-          });
-        }
-      }
-    } catch (error) {
-      console.error("测试AI配置失败:", error);
-      setTestResult({
-        available: false,
-        error: error.message || t('settings.testFailed')
-      });
-      toast.error(t('settings.testFailed'), {
-        description: error.message || t('settings.testFailedDesc')
-      });
-    } finally {
-      setTesting(false);
     }
   };
 
@@ -1661,337 +1526,12 @@ const SettingsPage = () => {
             )}
 
             {activeTab === 'ai' && (
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
-            <div className="p-6">
-              <div className="mb-4">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 chinese-title">
-                  {t('settings.aiConfig')}
-                </h2>
-                <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                 {t('settings.aiConfigDesc')}
-               </p>
-              </div>
-
-             <div className="space-y-4">
-               {/* AI优化开关 */}
-               <div className="flex items-center justify-between pt-4">
-                 <label htmlFor="ai-optimization-toggle" className="text-sm font-medium text-gray-800 dark:text-gray-200">
-                   {t('settings.enableAI')}
-                 </label>
-                 <button
-                   type="button"
-                   role="switch"
-                   aria-checked={settings.enable_ai_optimization}
-                   onClick={() => handleToggleChange('enable_ai_optimization', !settings.enable_ai_optimization)}
-                   className={`${
-                     settings.enable_ai_optimization ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
-                   } relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2`}
-                 >
-                   <span
-                     aria-hidden="true"
-                     className={`${
-                       settings.enable_ai_optimization ? 'translate-x-4' : 'translate-x-0'
-                     } inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out`}
-                   />
-                 </button>
-               </div>
-
-               {/* API Key */}
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    {t('settings.apiKey')} *
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showApiKey ? "text" : "password"}
-                      value={settings.ai_api_key}
-                      onChange={(e) => handleInputChange('ai_api_key', e.target.value)}
-                      placeholder={t('settings.apiKeyPlaceholder')}
-                      className="w-full px-3 py-2 pr-10 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowApiKey(!showApiKey)}
-                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                    >
-                      {showApiKey ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                    </button>
-                  </div>
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {t('settings.apiKeyDesc')}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => window.electronAPI?.openExternal?.('https://jeffrey0117.github.io/SpeakSlow/#/guide')}
-                    className="mt-1 text-xs text-blue-500 hover:underline"
-                  >
-                    {t('settings.aiSetupHelp')} →
-                  </button>
-                </div>
-
-                {/* Base URL */}
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    {t('settings.baseUrl')}
-                  </label>
-                  <input
-                    type="url"
-                    value={settings.ai_base_url}
-                    onChange={(e) => handleInputChange('ai_base_url', e.target.value)}
-                    placeholder="https://api.openai.com/v1"
-                    className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                  />
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {t('settings.baseUrlDesc')}
-                  </p>
-                </div>
-
-                {/* Model */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
-                      {t('settings.aiModel')}
-                    </label>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={applyDeepSeekConfig}
-                        className="text-xs px-2 py-0.5 bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 rounded hover:bg-purple-200 dark:hover:bg-purple-900/50 transition-colors"
-                      >
-                        DeepSeek
-                      </button>
-                      <button
-                        type="button"
-                        onClick={applyGeminiConfig}
-                        className="text-xs px-2 py-0.5 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 rounded hover:bg-amber-200 dark:hover:bg-amber-900/50 transition-colors"
-                      >
-                        Gemini
-                      </button>
-                      <button
-                        type="button"
-                        onClick={resetToOpenAI}
-                        className="text-xs px-2 py-0.5 bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 rounded hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors"
-                      >
-                        OpenAI
-                      </button>
-                      <button
-                        type="button"
-                        onClick={applyOllamaConfig}
-                        className="text-xs px-2 py-0.5 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded hover:bg-green-200 dark:hover:bg-green-900/50 transition-colors"
-                      >
-                        {t('settings.ollamaLocal')}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center space-x-2">
-                      <input
-                        type="radio"
-                        id="predefined-model"
-                        name="model-type"
-                        checked={!customModel}
-                        onChange={() => setCustomModel(false)}
-                        className="w-3 h-3 text-blue-600 border-gray-300 focus:ring-blue-500"
-                      />
-                      <label htmlFor="predefined-model" className="text-xs text-gray-700 dark:text-gray-300">
-                        {t('settings.predefinedModel')}
-                      </label>
-                    </div>
-                    
-                    {!customModel && (
-                      <select
-                        value={settings.ai_model}
-                        onChange={(e) => {
-                          const model = e.target.value;
-                          // 根據模型自動設定對應的 base URL
-                          let baseUrl = settings.ai_base_url;
-                          let providerName = '';
-
-                          if (model.startsWith('deepseek')) {
-                            baseUrl = 'https://api.deepseek.com';
-                            providerName = 'DeepSeek';
-                          } else if (model.startsWith('gpt')) {
-                            baseUrl = 'https://api.openai.com/v1';
-                            providerName = 'OpenAI';
-                          } else if (model.startsWith('gemini')) {
-                            baseUrl = 'https://generativelanguage.googleapis.com/v1beta/openai';
-                            providerName = 'Gemini';
-                          } else if (model.startsWith('qwen') || model.startsWith('llama') || model.startsWith('gemma')) {
-                            baseUrl = 'http://localhost:11434/v1';
-                            providerName = t('settings.ollamaLocal');
-                          }
-
-                          // 換到「不同供應商」就清空 key（Ollama 用 dummy），
-                          // 避免帶著別家的 key（那串星號）去打新供應商 → 失敗。
-                          const providerChanged = baseUrl !== settings.ai_base_url;
-                          const isOllama = baseUrl.includes('localhost:11434');
-                          setSettings(prev => ({
-                            ...prev,
-                            ai_model: model,
-                            ai_base_url: baseUrl,
-                            ...(providerChanged ? { ai_api_key: isOllama ? (prev.ai_api_key || 'ollama') : '' } : {})
-                          }));
-
-                          if (providerName) {
-                            toast.info(t('settings.providerEndpointSet', { provider: providerName }));
-                          }
-                        }}
-                        className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                      >
-                        <optgroup label={t('settings.modelGroups.deepseek')}>
-                          <option value="deepseek-v4-flash">{t('settings.modelOptions.deepseekChat')}</option>
-                          <option value="deepseek-v4-pro">DeepSeek V4 Pro (推理)</option>
-                        </optgroup>
-                        <optgroup label="OpenAI">
-                          <option value="gpt-4o-mini">GPT-4o Mini</option>
-                          <option value="gpt-4o">GPT-4o</option>
-                        </optgroup>
-                        <optgroup label="Gemini">
-                          <option value="gemini-2.5-flash">{t('settings.modelOptions.geminiFlash')}</option>
-                          <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite</option>
-                          <option value="gemini-2.5-pro">{t('settings.modelOptions.geminiPro')}</option>
-                          <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
-                        </optgroup>
-                        <optgroup label={t('settings.modelGroups.ollama')}>
-                          <option value="qwen2.5">{t('settings.modelOptions.qwen')}</option>
-                          <option value="qwen2.5:3b">{t('settings.modelOptions.qwenFast')}</option>
-                          <option value="llama3.2">Llama 3.2</option>
-                        </optgroup>
-                      </select>
-                    )}
-                    
-                    <div className="flex items-center space-x-2">
-                      <input
-                        type="radio"
-                        id="custom-model"
-                        name="model-type"
-                        checked={customModel}
-                        onChange={() => setCustomModel(true)}
-                        className="w-3 h-3 text-blue-600 border-gray-300 focus:ring-blue-500"
-                      />
-                      <label htmlFor="custom-model" className="text-xs text-gray-700 dark:text-gray-300">
-                        {t('settings.customModel')}
-                      </label>
-                    </div>
-
-                    {customModel && (
-                      <input
-                        type="text"
-                        value={settings.ai_model}
-                        onChange={(e) => handleInputChange('ai_model', e.target.value)}
-                        placeholder={t('settings.customModelPlaceholder')}
-                        className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                      />
-                    )}
-                  </div>
-
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {t('settings.aiModelDesc')}
-                  </p>
-                </div>
-              </div>
-
-              {/* 测试结果显示 */}
-              {testResult && (
-                <div className={`mt-4 p-3 rounded-lg border ${
-                  testResult.available
-                    ? 'bg-green-50 border-green-200 dark:bg-green-900/20 dark:border-green-800'
-                    : 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800'
-                }`}>
-                  <div className="flex items-center space-x-2">
-                    {testResult.available ? (
-                      <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400" />
-                    ) : (
-                      <XCircle className="w-5 h-5 text-red-600 dark:text-red-400" />
-                    )}
-                    <span className={`font-medium ${
-                      testResult.available
-                        ? 'text-green-800 dark:text-green-200'
-                        : 'text-red-800 dark:text-red-200'
-                    }`}>
-                      {testResult.available ? t('settings.testSuccess') : t('settings.testFailed')}
-                    </span>
-                  </div>
-
-                  {testResult.available && (
-                    <div className="mt-2 space-y-1">
-                      {testResult.model && (
-                        <p className="text-xs text-green-700 dark:text-green-300">
-                          {t('settings.testSuccessDesc', { model: testResult.model })}
-                        </p>
-                      )}
-                      {testResult.details && (
-                        <p className="text-xs text-green-700 dark:text-green-300">
-                          {testResult.details}
-                        </p>
-                      )}
-                      {testResult.response && (
-                        <p className="text-xs text-green-700 dark:text-green-300">
-                          AI: {testResult.response}
-                        </p>
-                      )}
-                      {testResult.usage && (
-                        <p className="text-xs text-green-600 dark:text-green-400">
-                          Token: {testResult.usage.total_tokens || 'N/A'}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {!testResult.available && (
-                    <div className="mt-2 space-y-1">
-                      {testResult.error && (
-                        <p className="text-xs text-red-700 dark:text-red-300">
-                          {t('common.error')}: {testResult.error}
-                        </p>
-                      )}
-                      {testResult.details && (
-                        <p className="text-xs text-red-600 dark:text-red-400">
-                          {testResult.details}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 操作按钮 */}
-              <div className="flex items-center justify-between mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
-                <div className="flex flex-col">
-                  <button
-                    onClick={testAIConfiguration}
-                    disabled={testing}
-                    className="flex items-center space-x-2 px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {testing ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <TestTube className="w-3 h-3" />
-                    )}
-                    <span>{testing ? t('settings.testing') : t('settings.testConfig')}</span>
-                  </button>
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {t('settings.testConfigDesc')}
-                  </p>
-                </div>
-
-                <button
-                  onClick={saveSettings}
-                  disabled={saving || !settings.ai_api_key}
-                  className="flex items-center space-x-2 px-4 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {saving ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Save className="w-3 h-3" />
-                  )}
-                  <span>{saving ? t('settings.saving') : t('settings.saveSettings')}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
+              <AISettings
+                settings={settings}
+                setSettings={setSettings}
+                onToggle={value => handleToggleChange('enable_ai_optimization', value)}
+                t={t}
+              />
             )}
 
             {activeTab === 'about' && (

@@ -1,6 +1,7 @@
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
+const { AI_MODES } = require("../utils/aiModels.mjs");
 
 class EnvironmentManager {
   constructor() {
@@ -19,8 +20,8 @@ class EnvironmentManager {
     // AI配置现在通过控制面板设置，不再从环境变量读取
     return {
       apiKey: "",
-      baseURL: "https://api.openai.com/v1",
-      model: "gpt-3.5-turbo",
+      baseURL: AI_MODES.balanced.url,
+      model: AI_MODES.balanced.model,
     };
   }
 

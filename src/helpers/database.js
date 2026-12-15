@@ -396,6 +396,15 @@ class DatabaseManager {
     return Number(r?.days) || 0;
   }
 
+  // 一次換掉模型、端點和金鑰，避免錄音剛好在多次 IPC 寫入之間讀到混合設定。
+  saveAIConfig({ ai_base_url, ai_model, ai_api_key }) {
+    this.db.transaction(() => {
+      this.setSetting('ai_base_url', ai_base_url);
+      this.setSetting('ai_model', ai_model);
+      this.setSetting('ai_api_key', ai_api_key);
+    })();
+  }
+
   setSetting(key, value) {
     const stmt = this.db.prepare(`
       INSERT OR REPLACE INTO settings (key, value, updated_at) 
